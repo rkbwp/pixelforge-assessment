@@ -45,5 +45,28 @@ it('shows charges, provider cost and profit, and compares with Pixelforge usage'
             ->where('total.profit.exact', '0.101377500')
             ->where('perDay.0.date', '2026-12-15')
             ->where('perDay.0.matches', true)
+            ->where('perDay.0.profit.label', '$0.101377500')
+            ->has('perDay', 1)
             ->where('perUser.0.generations', 2));
+});
+
+it('keeps a day Pixelforge billed even when we recorded nothing', function () {
+    config(['services.admin_emails' => ['admin@example.com'], 'services.pixelforge.base_url' => 'https://pf.test/v1']);
+    $this->travelTo('2026-12-15 12:00:00');
+
+    Http::fake(['pf.test/v1/usage*' => Http::response([
+        'object' => 'usage',
+        'data' => [
+            ['date' => '2026-12-14', 'generations' => 1, 'cost_usd' => '0.010000000'],
+            ['date' => '2026-12-15', 'generations' => 0, 'cost_usd' => '0.000000000'],
+        ],
+        'total' => ['generations' => 1, 'cost_usd' => '0.010000000'],
+    ])]);
+
+    $this->actingAs(User::factory()->create(['email' => 'admin@example.com']))
+        ->get('/admin/report?days=7')
+        ->assertInertia(fn ($page) => $page
+            ->has('perDay', 1)
+            ->where('perDay.0.date', '2026-12-14')
+            ->where('perDay.0.matches', false));
 });

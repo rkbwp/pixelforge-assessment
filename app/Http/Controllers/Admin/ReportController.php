@@ -47,7 +47,11 @@ class ReportController
             $row['pixelforge_generations'] = $theirs['generations'] ?? null;
             $row['matches'] = $theirs === null ? null
                 : $theirs['cost_nanos'] === $row['cost_nanos'] && $theirs['generations'] === $row['generations'];
-            $perDay->push($row);
+
+            // Quiet days are left out, but a day Pixelforge billed and we didn't record stays in.
+            if ($row['generations'] > 0 || ($row['pixelforge_generations'] ?? 0) > 0) {
+                $perDay->push($row);
+            }
         }
 
         $perUser = $generations->groupBy('user_id')->map(fn (Collection $rows) => $this->totals($rows) + [
@@ -107,8 +111,9 @@ class ReportController
         return ['days' => $days, 'total' => Money::dollarsToNanos($response['total']['cost_usd']), 'error' => null];
     }
 
+    /** Exact to the nanodollar, like GET /v1/usage, so the columns always add up. */
     private function money(int $nanos): array
     {
-        return ['label' => Money::format($nanos), 'exact' => Money::nanosToDollars($nanos)];
+        return ['label' => Money::format($nanos, 9), 'exact' => Money::nanosToDollars($nanos)];
     }
 }

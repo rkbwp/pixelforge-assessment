@@ -35,34 +35,34 @@ function changeRange(event) {
         <div class="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
             <p class="text-sm text-gray-600">
                 Days are UTC and follow when a generation finished, the same way Pixelforge's usage report counts them.
-                Hover any amount to see it exactly.
+                Amounts are exact to the nanodollar, like that report, so every column adds up. Days with no images are left out.
             </p>
             <p v-if="usageError" class="rounded-md bg-yellow-50 p-3 text-sm text-yellow-800">{{ usageError }}</p>
 
             <div class="grid gap-4 sm:grid-cols-4">
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <p class="text-xs text-gray-500">Charged to users</p>
-                    <p class="text-xl font-semibold" :title="'$' + total.charged.exact">{{ total.charged.label }}</p>
+                    <p class="text-xl font-semibold">{{ total.charged.label }}</p>
                 </div>
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <p class="text-xs text-gray-500">Pixelforge cost (our records)</p>
-                    <p class="text-xl font-semibold" :title="'$' + total.cost.exact">{{ total.cost.label }}</p>
+                    <p class="text-xl font-semibold">{{ total.cost.label }}</p>
                 </div>
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <p class="text-xs text-gray-500">Pixelforge cost (their usage report)</p>
-                    <p class="text-xl font-semibold" :title="pixelforgeTotal ? '$' + pixelforgeTotal.exact : ''">
+                    <p class="text-xl font-semibold">
                         {{ pixelforgeTotal ? pixelforgeTotal.label : 'n/a' }}
                     </p>
                 </div>
                 <div class="rounded-lg bg-white p-4 shadow-sm">
                     <p class="text-xs text-gray-500">Profit</p>
-                    <p class="text-xl font-semibold" :title="'$' + total.profit.exact">{{ total.profit.label }}</p>
+                    <p class="text-xl font-semibold">{{ total.profit.label }}</p>
                 </div>
             </div>
 
             <section class="overflow-x-auto rounded-lg bg-white shadow-sm">
                 <h3 class="p-4 font-semibold">By day</h3>
-                <table class="min-w-full text-sm">
+                <table class="min-w-full text-sm tabular-nums">
                     <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
                         <tr>
                             <th class="px-4 py-2">Date</th>
@@ -78,25 +78,26 @@ function changeRange(event) {
                         <tr v-for="row in perDay" :key="row.date" class="border-t">
                             <td class="px-4 py-2">{{ row.date }}</td>
                             <td class="px-4 py-2 text-right">{{ row.generations }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.charged.exact">{{ row.charged.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.cost.exact">{{ row.cost.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="row.pixelforge_cost ? '$' + row.pixelforge_cost.exact : ''">
+                            <td class="px-4 py-2 text-right">{{ row.charged.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.cost.label }}</td>
+                            <td class="px-4 py-2 text-right">
                                 {{ row.pixelforge_cost ? row.pixelforge_cost.label : 'n/a' }}
                             </td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.profit.exact">{{ row.profit.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.profit.label }}</td>
                             <td class="px-4 py-2">
                                 <span v-if="row.matches === true" class="text-green-700">Yes, exactly</span>
                                 <span v-else-if="row.matches === false" class="font-medium text-red-700">No</span>
                                 <span v-else class="text-gray-400">n/a</span>
                             </td>
                         </tr>
+                        <tr v-if="!perDay.length"><td colspan="7" class="px-4 py-4 text-gray-500">No finished images in this range.</td></tr>
                     </tbody>
                 </table>
             </section>
 
             <section class="overflow-x-auto rounded-lg bg-white shadow-sm">
                 <h3 class="p-4 font-semibold">By user</h3>
-                <table class="min-w-full text-sm">
+                <table class="min-w-full text-sm tabular-nums">
                     <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
                         <tr>
                             <th class="px-4 py-2">User</th>
@@ -110,9 +111,9 @@ function changeRange(event) {
                         <tr v-for="row in perUser" :key="row.user.email" class="border-t">
                             <td class="px-4 py-2">{{ row.user.name }} <span class="text-gray-400">{{ row.user.email }}</span></td>
                             <td class="px-4 py-2 text-right">{{ row.generations }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.charged.exact">{{ row.charged.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.cost.exact">{{ row.cost.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.profit.exact">{{ row.profit.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.charged.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.cost.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.profit.label }}</td>
                         </tr>
                         <tr v-if="!perUser.length"><td colspan="5" class="px-4 py-4 text-gray-500">No finished images in this range.</td></tr>
                     </tbody>
@@ -121,7 +122,7 @@ function changeRange(event) {
 
             <section class="overflow-x-auto rounded-lg bg-white shadow-sm">
                 <h3 class="p-4 font-semibold">By day and user</h3>
-                <table class="min-w-full text-sm">
+                <table class="min-w-full text-sm tabular-nums">
                     <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500">
                         <tr>
                             <th class="px-4 py-2">Date</th>
@@ -137,10 +138,11 @@ function changeRange(event) {
                             <td class="px-4 py-2">{{ row.date }}</td>
                             <td class="px-4 py-2">{{ row.user.email }}</td>
                             <td class="px-4 py-2 text-right">{{ row.generations }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.charged.exact">{{ row.charged.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.cost.exact">{{ row.cost.label }}</td>
-                            <td class="px-4 py-2 text-right" :title="'$' + row.profit.exact">{{ row.profit.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.charged.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.cost.label }}</td>
+                            <td class="px-4 py-2 text-right">{{ row.profit.label }}</td>
                         </tr>
+                        <tr v-if="!perDayAndUser.length"><td colspan="6" class="px-4 py-4 text-gray-500">No finished images in this range.</td></tr>
                     </tbody>
                 </table>
             </section>

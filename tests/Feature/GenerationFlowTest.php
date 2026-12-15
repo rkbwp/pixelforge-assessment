@@ -112,6 +112,15 @@ it('validates like Pixelforge does', function () {
     ])->assertSessionHasErrors(['prompt', 'size', 'quality', 'reference_images.0']);
 });
 
+it('limits each user to 20 generate requests a minute', function () {
+    foreach (range(1, 20) as $i) {
+        $this->actingAs($this->user)->post('/generations', [])->assertSessionHasErrors('prompt');
+    }
+
+    $this->actingAs($this->user)->post('/generations', [])->assertTooManyRequests();
+    $this->actingAs(User::factory()->create())->post('/generations', [])->assertSessionHasErrors('prompt');
+});
+
 it('submits with an idempotency key and our id in metadata', function () {
     Http::fake([BASE.'/generations' => Http::response(Pixelforge::generation('queued'), 202)]);
     $generation = acceptedGeneration($this->user, ['provider_id' => null, 'status' => GenerationStatus::Pending]);
