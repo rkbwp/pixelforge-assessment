@@ -63,17 +63,14 @@ function reuse(generation) {
 
         <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             <div class="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-                <aside
-                    class="space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:p-1"
-                    aria-label="Image settings"
-                >
+                <aside class="space-y-4" aria-label="Image settings">
                     <div class="rounded-lg bg-white p-4 shadow-sm">
-                        <div class="flex items-baseline justify-between">
-                            <span class="text-sm text-gray-500">Balance</span>
-                            <strong class="text-lg tabular-nums" :title="'$' + balance.exact">{{ balance.label }}</strong>
-                        </div>
+                        <p class="text-sm text-gray-500">Your balance</p>
+                        <p class="text-2xl font-semibold tabular-nums text-gray-900" :title="'$' + balance.exact">
+                            {{ balance.label }}
+                        </p>
                         <div class="mt-3 flex items-center gap-2 text-sm">
-                            <span class="text-gray-400">Add</span>
+                            <span class="text-gray-400">Add credits</span>
                             <button
                                 v-for="dollars in creditPacks"
                                 :key="dollars"

@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 
 it('seeds a demo user who can generate right away', function () {
     $this->seed();
@@ -20,4 +21,15 @@ it('does not add the credit twice when seeding again', function () {
 
     expect(User::where('email', 'demo@example.com')->count())->toBe(1)
         ->and(User::where('email', 'demo@example.com')->value('balance_nanos'))->toBe(10_000_000_000);
+});
+
+it('lets the demo user open the admin report when their email is in ADMIN_EMAILS', function () {
+    $this->seed();
+    config(['services.admin_emails' => ['demo@example.com'], 'services.pixelforge.base_url' => 'https://pf.test/v1']);
+    Http::fake(['pf.test/v1/usage*' => Http::response([
+        'object' => 'usage', 'data' => [], 'total' => ['generations' => 0, 'cost_usd' => '0'],
+    ])]);
+
+    $this->post('/login', ['email' => 'demo@example.com', 'password' => 'password'])->assertRedirect();
+    $this->get('/admin/report')->assertOk();
 });
