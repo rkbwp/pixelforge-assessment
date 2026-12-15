@@ -1,58 +1,81 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Pixelforge image generator (PromptEdit assessment)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel 13 + Vue 3 + Inertia app where signed-in users generate images through
+[Pixelforge](https://pixelforge.promptedit.dev/docs), pay Pixelforge's cost plus 25%,
+and see every generation's live status, estimated cost and actual cost.
 
-## About Laravel
+## What it does
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **Generate**: prompt, size, quality and up to 4 reference image URLs. The price is shown
+  before submitting: the likely cost and the most it can cost. The server works out both,
+  so the number shown is the number billed.
+- **Pricing**: Pixelforge's token cost (from the generation's own `usage` and `rates`) plus 25%.
+  All money is stored as integer **nanodollars** (1 USD = 1,000,000,000), so every amount
+  Pixelforge reports is exact. The 25% markup can leave a fraction of a nanodollar; it is
+  rounded up. Failed generations cost nothing.
+- **Balances**: users buy credits (fake checkout). Submitting holds the generation's maximum
+  price; when it finishes, the real price is charged and the rest is returned. You can't
+  submit what you can't afford, and two tabs can't spend the same credit.
+- **History**: live status (sending, queued, processing, succeeded, failed) polled every
+  3 seconds while anything is unfinished, the estimated and actual price, the image, and a
+  plain explanation when something failed, with "Try again".
+- **Webhooks**: signature checked (HMAC-SHA256, constant-time compare, 5-minute replay window),
+  deduplicated by event id, and applied through a forward-only state machine, so duplicates
+  and out-of-order events can't change the result or charge twice.
+- **Robustness**: requests to Pixelforge run in a queued job with an `Idempotency-Key`,
+  retrying rate limits, the concurrency limit and overloads with backoff (respecting
+  `Retry-After`) for up to 10 minutes. A scheduled command polls any generation whose
+  webhook is late.
+- **Admin report** (`/admin/report`): charged, provider cost and profit per UTC day, per user,
+  and per day and user, with each day checked against `GET /v1/usage`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Run it locally
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm install && npm run build
+cp .env.example .env && php artisan key:generate
+touch database/database.sqlite && php artisan migrate
+php artisan serve
+php artisan queue:work      # sends generations to Pixelforge
+php artisan schedule:work   # polls generations whose webhooks are late
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Set in `.env`:
 
-## Contributing
+| Variable | What |
+| --- | --- |
+| `PIXELFORGE_API_KEY` | The API key for this environment |
+| `PIXELFORGE_WEBHOOK_SECRET` | That key's signing secret (`whsec_...`) |
+| `ADMIN_EMAILS` | Comma-separated emails that can open the admin report |
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Set the key's webhook URL in the Pixelforge dashboard to `https://<your host>/webhooks/pixelforge`
+(use a tunnel such as Expose or ngrok locally).
 
-## Code of Conduct
+## Tests
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+php artisan test
+```
 
-## Security Vulnerabilities
+The feature tests fake Pixelforge with `Http::fake()` and send signed webhooks: duplicates,
+out-of-order events, events that arrive before the POST returns, bad and old signatures,
+overloads, the concurrency limit, rejected prompts, polling, and the admin report's match
+against `/v1/usage`. The unit tests check every price against the worked example in the
+Pixelforge docs.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Where things are
 
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| File | Job |
+| --- | --- |
+| `app/Services/GenerationService.php` | Creating a generation, the state machine, settling money |
+| `app/Billing/CreditLedger.php` | The only code that changes balances |
+| `app/Billing/Markup.php` | Cost plus 25%, rounded up to the nanodollar |
+| `app/Pixelforge/CostCalculator.php` | Estimates and exact costs from tokens and rates |
+| `app/Pixelforge/PixelforgeClient.php` | HTTP calls and error mapping |
+| `app/Pixelforge/WebhookSignature.php` | Signature check |
+| `app/Http/Controllers/PixelforgeWebhookController.php` | Webhook endpoint |
+| `app/Jobs/SubmitGeneration.php` | Sending to Pixelforge with retries |
+| `app/Jobs/SyncGeneration.php`, `app/Console/Commands/SyncStaleGenerations.php` | Polling fallback |
+| `app/Http/Controllers/Admin/ReportController.php` | Admin report |
+| `resources/js/Pages/Generations/Index.vue` | Generate page and history |
