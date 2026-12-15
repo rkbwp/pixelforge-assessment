@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Thin wrapper around the Pixelforge HTTP API. Every non-2xx answer becomes a
- * PixelforgeException; retry decisions live in the callers (the queued jobs).
+ * Non-2xx responses become a PixelforgeException. Retrying is the caller's job.
  */
 class PixelforgeClient
 {
@@ -19,7 +18,6 @@ class PixelforgeClient
         private readonly ?string $apiKey,
     ) {}
 
-    /** POST /v1/generations. Same key + same body returns the same generation (202). */
     public function createGeneration(array $params, string $idempotencyKey): array
     {
         return $this->send(fn () => $this->http()
@@ -32,7 +30,7 @@ class PixelforgeClient
         return $this->send(fn () => $this->http()->get('/generations/'.$id));
     }
 
-    /** Public, no key needed. Cached because rates rarely change and every estimate reads them. */
+    /** Every quote reads this, so it is cached briefly. */
     public function pricing(): array
     {
         return Cache::remember('pixelforge.pricing', now()->addMinutes(10), fn () => $this->send(
@@ -40,7 +38,6 @@ class PixelforgeClient
         ));
     }
 
-    /** GET /v1/usage: what Pixelforge billed this API key, per UTC day. */
     public function usage(string $startDate, string $endDate): array
     {
         return $this->send(fn () => $this->http()->get('/usage', [
@@ -69,7 +66,7 @@ class PixelforgeClient
         }
 
         if ($response->successful()) {
-            return $response->json();
+            return $response->json() ?? [];
         }
 
         $retryAfter = $response->header('Retry-After');

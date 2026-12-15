@@ -15,9 +15,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Operator report: what users were charged, what Pixelforge charged us, and the profit,
- * per UTC day and per user. Days follow the generation's completion time, which is
- * how Pixelforge's GET /v1/usage assigns costs to days, so the two can be compared.
+ * Days follow the generation's completion time in UTC, the same way GET /v1/usage
+ * buckets costs, so each day can be compared with Pixelforge's own figure.
  */
 class ReportController
 {
@@ -25,8 +24,8 @@ class ReportController
     {
         Gate::authorize('view-admin-report');
 
-        $days = (int) $request->integer('days', 30);
-        $days = max(1, min(92, $days)); // Pixelforge allows at most 92 days per usage call
+        $days = $request->integer('days', 30);
+        $days = max(1, min(92, $days)); // the usage endpoint's maximum range
         $end = now('UTC')->startOfDay();
         $start = $end->copy()->subDays($days - 1);
 

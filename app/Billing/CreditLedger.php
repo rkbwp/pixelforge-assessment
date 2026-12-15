@@ -9,9 +9,8 @@ use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The only place that changes a user's balance. Every change is a ledger row plus
- * the same amount on users.balance_nanos, in one transaction with the user row locked,
- * so two requests can't both spend the same credit.
+ * The only code that changes a balance. Each change writes a ledger row and
+ * updates users.balance_nanos while the user row is locked.
  */
 class CreditLedger
 {
@@ -25,7 +24,7 @@ class CreditLedger
         });
     }
 
-    /** Takes the generation's max price. Call inside a transaction with $user locked. */
+    /** Caller must hold a lock on $user inside a transaction. */
     public function hold(User $user, Generation $generation): void
     {
         $this->record($user, CreditEntry::HOLD, -$generation->max_price_nanos, $generation,
@@ -33,9 +32,8 @@ class CreditLedger
     }
 
     /**
-     * Gives back the part of the hold that wasn't used. Called once, when the
-     * generation reaches its final status: $chargedNanos is 0 for a failure.
-     * The unique (generation_id, type) index makes a second settle impossible.
+     * Returns whatever part of the hold wasn't charged. The unique
+     * (generation_id, type) index makes a second settle fail.
      */
     public function settle(Generation $generation, int $chargedNanos): void
     {

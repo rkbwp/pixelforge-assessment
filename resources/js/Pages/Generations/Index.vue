@@ -17,7 +17,7 @@ const page = usePage();
 const formRef = ref(null);
 const generations = computed(() => props.generations.data);
 
-// Live status: while anything is unfinished, reload just the list and the balance every 3 seconds.
+// Poll only while something is still running.
 const hasUnfinished = computed(() => generations.value.some((g) => !g.is_final));
 const { start, stop } = usePoll(3000, { only: ['generations', 'balance'] }, { autoStart: false });
 watch(hasUnfinished, (unfinished) => (unfinished ? start() : stop()), { immediate: true });

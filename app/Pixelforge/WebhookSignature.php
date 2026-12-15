@@ -3,8 +3,7 @@
 namespace App\Pixelforge;
 
 /**
- * Checks the Pixelforge-Signature header: "t=<unix time>,v1=<hex HMAC-SHA256>".
- * The HMAC covers "<t>.<raw body>" and is keyed with the API key's signing secret.
+ * Pixelforge-Signature: "t=<unix time>,v1=<hex HMAC-SHA256 of '<t>.<raw body>'>".
  */
 class WebhookSignature
 {
@@ -32,7 +31,7 @@ class WebhookSignature
             }
         }
 
-        // An old (or far future) timestamp could be a replayed request.
+        // Replay protection.
         if ($timestamp === null || abs(($now ?? time()) - $timestamp) > $this->toleranceSeconds) {
             return false;
         }
@@ -40,7 +39,7 @@ class WebhookSignature
         $expected = hash_hmac('sha256', $timestamp.'.'.$payload, $this->secret);
 
         foreach ($signatures as $signature) {
-            if (hash_equals($expected, $signature)) { // constant time
+            if (hash_equals($expected, $signature)) {
                 return true;
             }
         }

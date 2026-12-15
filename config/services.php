@@ -39,13 +39,14 @@ return [
         'base_url' => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev/v1'),
         'api_key' => env('PIXELFORGE_API_KEY'),
         'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
-        // Reject signed webhooks older or newer than this many seconds (replay protection).
         'webhook_tolerance' => (int) env('PIXELFORGE_WEBHOOK_TOLERANCE', 300),
-        // Users pay Pixelforge's cost plus this percentage.
         'markup_percent' => (int) env('PIXELFORGE_MARKUP_PERCENT', 25),
     ],
 
-    // Comma-separated emails that may open the admin report.
-    'admin_emails' => array_filter(array_map('trim', explode(',', (string) env('ADMIN_EMAILS', '')))),
+    // Comma-separated.
+    'admin_emails' => array_filter(array_map(
+        fn ($email) => strtolower(trim($email)),
+        explode(',', (string) env('ADMIN_EMAILS', '')),
+    )),
 
 ];

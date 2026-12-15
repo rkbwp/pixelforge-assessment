@@ -4,13 +4,8 @@ namespace App\Pixelforge;
 
 use RuntimeException;
 
-/**
- * A request Pixelforge did not accept. Holds the documented error code
- * (rate_limit_exceeded, overloaded, ...) so callers can decide what to do.
- */
 class PixelforgeException extends RuntimeException
 {
-    /** Errors where waiting and sending the same request again can work. */
     private const RETRYABLE_CODES = [
         'rate_limit_exceeded',
         'concurrency_limit_exceeded',
@@ -28,8 +23,8 @@ class PixelforgeException extends RuntimeException
 
     public static function connectionFailed(string $message): self
     {
-        // status 0: we never got an answer, so we don't know whether Pixelforge
-        // created the generation. Retrying with the same Idempotency-Key is safe.
+        // No response, so the request may or may not have landed. Safe to retry
+        // only because every request carries the same Idempotency-Key.
         return new self($message, 0, 'connection_failed');
     }
 

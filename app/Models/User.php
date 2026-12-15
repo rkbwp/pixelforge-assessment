@@ -44,6 +44,6 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return in_array($this->email, config('services.admin_emails'), true);
+        return in_array(strtolower($this->email), config('services.admin_emails'), true);
     }
 }

@@ -32,7 +32,7 @@ class GenerationController
         ]);
     }
 
-    /** The price shown before submitting. Computed on the server so the UI and billing never disagree. */
+    /** Priced on the server so the number shown is the number billed. */
     public function estimate(Request $request, GenerationService $generations): JsonResponse
     {
         $data = $request->validate([

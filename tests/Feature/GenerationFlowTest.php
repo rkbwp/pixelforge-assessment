@@ -67,9 +67,9 @@ function postWebhook(array $event, ?string $signature = null)
 
 it('quotes the price with the markup before submitting', function () {
     $this->actingAs($this->user)
-        ->getJson('/generations/estimate?'.http_build_query([
+        ->postJson('/generations/estimate', [
             'prompt' => str_repeat('a', 400), 'size' => '1536x1024', 'quality' => 'high', 'reference_images' => 2,
-        ]))
+        ])
         ->assertOk()
         ->assertJsonPath('max.exact', '0.467343750')        // $0.373875 x 1.25
         ->assertJsonPath('estimate.exact', '0.412562500')   // $0.33005 x 1.25
@@ -291,6 +291,66 @@ it('applies a polled result like a webhook', function () {
     (new SyncGeneration($generation))->handle(app(PixelforgeClient::class), app(GenerationService::class));
 
     expect($generation->fresh()->price_nanos)->toBe(EXAMPLE_PRICE);
+});
+
+it('never charges more than the held maximum', function () {
+    $generation = acceptedGeneration($this->user, ['max_price_nanos' => 300_000_000]);
+    $object = Pixelforge::generation('succeeded');
+    $object['usage']['reasoning_tokens'] = 20_000; // above the documented range
+
+    app(GenerationService::class)->applyProviderState($generation, $object);
+
+    expect($generation->fresh()->price_nanos)->toBe(300_000_000)
+        ->and($this->user->fresh()->balance_nanos)->toBe(10 * Money::NANOS_PER_DOLLAR - 300_000_000);
+});
+
+it('ignores a status it does not know instead of failing the webhook', function () {
+    $generation = acceptedGeneration($this->user);
+
+    postWebhook(Pixelforge::event('evt_9', Pixelforge::generation('archived')))->assertNoContent();
+
+    expect($generation->fresh()->status)->toBe(GenerationStatus::Queued);
+});
+
+it('records nothing when applying an event fails, so the retry can succeed', function () {
+    $generation = acceptedGeneration($this->user);
+    $object = Pixelforge::generation('succeeded');
+    unset($object['rates']);
+    $event = Pixelforge::event('evt_8', $object);
+
+    $this->withoutExceptionHandling();
+    expect(fn () => postWebhook($event))->toThrow(ErrorException::class);
+
+    expect(WebhookEvent::count())->toBe(0)
+        ->and($generation->fresh()->status)->toBe(GenerationStatus::Queued)
+        ->and(CreditEntry::where('type', CreditEntry::SETTLE)->count())->toBe(0);
+});
+
+it('releases credits held by a submission that never ran', function () {
+    Queue::fake();
+    $lost = acceptedGeneration($this->user, ['status' => GenerationStatus::Pending, 'provider_id' => null]);
+    $lost->forceFill(['created_at' => now()->subMinutes(SubmitGeneration::GIVE_UP_AFTER_MINUTES + 6)])->saveQuietly();
+    $recent = acceptedGeneration($this->user, [
+        'uuid' => (string) Str::uuid(), 'status' => GenerationStatus::Pending, 'provider_id' => null,
+    ]);
+
+    $this->artisan('generations:sync-stale')->assertSuccessful();
+
+    expect($lost->fresh()->status)->toBe(GenerationStatus::Failed)
+        ->and($lost->fresh()->error_code)->toBe('submission_lost')
+        ->and($recent->fresh()->status)->toBe(GenerationStatus::Pending)
+        ->and($this->user->fresh()->balance_nanos)->toBe(10 * Money::NANOS_PER_DOLLAR - $recent->max_price_nanos);
+});
+
+it('queues one poll per generation even if the scheduler runs again', function () {
+    $stale = acceptedGeneration($this->user);
+    $stale->forceFill(['updated_at' => now()->subMinutes(5)])->saveQuietly();
+    Queue::fake();
+
+    $this->artisan('generations:sync-stale');
+    $this->artisan('generations:sync-stale');
+
+    Queue::assertPushed(SyncGeneration::class, 1);
 });
 
 it('adds bought credits to the balance', function () {

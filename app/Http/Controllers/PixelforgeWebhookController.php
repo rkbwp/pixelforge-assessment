@@ -14,7 +14,7 @@ class PixelforgeWebhookController
 {
     public function __invoke(Request $request, WebhookSignature $signature, GenerationService $generations): Response
     {
-        // Verify against the raw body, before any JSON decoding.
+        // The signature covers the raw bytes, so check it before decoding.
         $payload = $request->getContent();
 
         if (! $signature->isValid($payload, $request->header('Pixelforge-Signature'))) {
@@ -34,8 +34,8 @@ class PixelforgeWebhookController
         $object = $event['data']['object'] ?? [];
 
         try {
-            // Recording the event id and applying it happen in one transaction: either both
-            // are saved or neither is (and Pixelforge retries), so an event can't be lost or doubled.
+            // Recording the event and applying it share a transaction: if applying fails,
+            // the event isn't recorded and Pixelforge's retry gets a second chance.
             DB::transaction(function () use ($event, $object, $generations) {
                 $record = WebhookEvent::create([
                     'event_id' => $event['id'],
@@ -52,7 +52,7 @@ class PixelforgeWebhookController
                 }
             });
         } catch (UniqueConstraintViolationException) {
-            // Same event delivered again: it was already applied, so just acknowledge it.
+            // Already processed.
         }
 
         return response()->noContent();

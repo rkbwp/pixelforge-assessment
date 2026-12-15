@@ -32,7 +32,6 @@ class Generation extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** The body we send to POST /v1/generations. */
     public function providerParams(): array
     {
         return array_filter([
@@ -40,7 +39,7 @@ class Generation extends Model
             'size' => $this->size,
             'quality' => $this->quality,
             'reference_images' => $this->reference_images ?: null,
-            // Lets a webhook find this row even if it arrives before our POST returns.
+            // A webhook can arrive before our POST returns; this lets it find the row.
             'metadata' => ['generation_id' => $this->uuid],
         ], fn ($value) => $value !== null);
     }

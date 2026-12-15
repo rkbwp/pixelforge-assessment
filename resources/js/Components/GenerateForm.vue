@@ -16,7 +16,6 @@ const form = useForm({
     reference_images: [],
 });
 
-// The quote comes from the server, so the number shown is the number billed.
 const quote = ref(null);
 const quoteError = ref(null);
 let quoteTimer = null;
@@ -26,20 +25,30 @@ const referenceCount = computed(
     () => form.reference_images.filter((url) => url.trim() !== '').length,
 );
 
+function xsrfToken() {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
 async function loadQuote() {
     const requestId = ++quoteRequest;
-    const params = new URLSearchParams({
-        prompt: form.prompt,
-        size: form.size,
-        quality: form.quality,
-        reference_images: referenceCount.value,
-    });
 
     try {
-        const response = await fetch(`${route('generations.estimate')}?${params}`, {
-            headers: { Accept: 'application/json' },
+        const response = await fetch(route('generations.estimate'), {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-XSRF-TOKEN': xsrfToken(),
+            },
+            body: JSON.stringify({
+                prompt: form.prompt,
+                size: form.size,
+                quality: form.quality,
+                reference_images: referenceCount.value,
+            }),
         });
-        if (requestId !== quoteRequest) return; // an older answer arrived late
+        if (requestId !== quoteRequest) return; // a newer request has been sent
         if (!response.ok) throw new Error((await response.json()).message);
         quote.value = await response.json();
         quoteError.value = null;
@@ -72,12 +81,11 @@ function submit() {
         preserveScroll: true,
         onSuccess: () => {
             form.reset('prompt');
-            loadQuote(); // the balance changed
+            loadQuote(); // affordability depends on the new balance
         },
     });
 }
 
-// "Try again" on a failed generation copies its settings into this form.
 function fill(generation) {
     form.prompt = generation.prompt;
     form.size = generation.size;

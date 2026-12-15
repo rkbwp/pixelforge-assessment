@@ -64,3 +64,10 @@ it('verifies webhook signatures', function () {
         ->and($verifier->isValid($body, null, $now))->toBeFalse()
         ->and((new WebhookSignature(null, 300))->isValid($body, Pixelforge::signature($body, $now), $now))->toBeFalse();
 });
+
+it('does not crash on rates with more decimals than a nanodollar can hold', function () {
+    $rates = ['input_text_tokens' => '5.0001', 'input_image_tokens' => '0', 'output_tokens' => '0', 'reasoning_tokens' => '0'];
+
+    // 1 token x $5.0001 / 1M = $0.0000050001, rounded to the nanodollar
+    expect(CostCalculator::cost(['input_text_tokens' => 1], $rates))->toBe(5_000);
+});

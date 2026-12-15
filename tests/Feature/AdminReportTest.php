@@ -7,7 +7,10 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 it('is only for admins', function () {
+    config(['services.admin_emails' => ['admin@example.com']]);
+
     $this->actingAs(User::factory()->create())->get('/admin/report')->assertForbidden();
+    expect(User::factory()->make(['email' => 'Admin@Example.com'])->isAdmin())->toBeTrue();
 });
 
 it('shows charges, provider cost and profit, and compares with Pixelforge usage', function () {

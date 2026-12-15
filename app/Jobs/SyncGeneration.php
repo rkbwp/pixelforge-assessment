@@ -5,20 +5,26 @@ namespace App\Jobs;
 use App\Models\Generation;
 use App\Pixelforge\PixelforgeClient;
 use App\Services\GenerationService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/**
- * Polling fallback: webhooks can be lost, so a generation that has been quiet
- * for a while is read with GET /v1/generations/{id} and the same state logic.
- */
-class SyncGeneration implements ShouldQueue
+/** Fallback for lost webhooks. */
+class SyncGeneration implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 1; // the scheduler queues another one next minute anyway
+    public int $tries = 1; // the scheduler tries again next minute
+
+    /** Stops the scheduler piling up copies while the queue is backed up. */
+    public int $uniqueFor = 300;
 
     public function __construct(public Generation $generation) {}
+
+    public function uniqueId(): string
+    {
+        return (string) $this->generation->id;
+    }
 
     public function handle(PixelforgeClient $client, GenerationService $service): void
     {

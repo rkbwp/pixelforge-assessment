@@ -4,16 +4,13 @@ namespace App\Enums;
 
 enum GenerationStatus: string
 {
-    case Pending = 'pending';       // saved by us, not yet accepted by Pixelforge
+    case Pending = 'pending'; // not yet accepted by Pixelforge
     case Queued = 'queued';
     case Processing = 'processing';
     case Succeeded = 'succeeded';
     case Failed = 'failed';
 
-    /**
-     * Statuses only move forward. Webhooks can arrive late or twice, so an
-     * update is applied only if it moves the generation to a higher rank.
-     */
+    /** Webhooks arrive late and out of order, so a status only ever moves to a higher rank. */
     public function rank(): int
     {
         return match ($this) {

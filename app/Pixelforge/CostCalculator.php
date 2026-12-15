@@ -7,20 +7,19 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 
 /**
- * Works out what Pixelforge charges, in nanodollars. Pixelforge never returns a
- * price: we multiply token counts by the published per-1M-token rates.
+ * Pixelforge returns token counts, not prices, so the cost is tokens x the
+ * per-1M-token rates.
  */
 class CostCalculator
 {
     private const TOKEN_TYPES = ['input_text_tokens', 'input_image_tokens', 'output_tokens', 'reasoning_tokens'];
 
-    /** @param array $pricing the body of GET /v1/pricing */
+    /** @param  array  $pricing  body of GET /v1/pricing */
     public function __construct(private readonly array $pricing) {}
 
     /**
-     * Cost before submitting. Two numbers:
-     *  - estimate: the likely cost (text tokens = ceil(chars / 4), reasoning = middle of its range)
-     *  - max: the most it can cost (text +15%, reasoning at its maximum). We hold this much credit.
+     * "estimate" is the likely cost (reasoning at the middle of its range).
+     * "max" is the worst case (text tokens +15%, reasoning at its maximum); that is what we hold.
      *
      * @return array{estimate: int, max: int}
      */
@@ -29,8 +28,7 @@ class CostCalculator
         $tokens = $this->pricing['tokens'];
 
         $textTokens = (int) ceil(mb_strlen($prompt) / $tokens['characters_per_text_token']);
-        // The real text count is within ±15% of the estimate. Decimal maths, not floats,
-        // so 100 tokens gives exactly 115 (floats would give 114.99999999999999).
+        // Decimal maths: with floats, 100 x 1.15 comes out as 114.99999999999999.
         $maxTextTokens = BigDecimal::of((string) $tokens['text_token_variance'])
             ->plus(1)
             ->multipliedBy($textTokens)
@@ -58,8 +56,9 @@ class CostCalculator
     }
 
     /**
-     * Exact cost of a finished generation, from its usage and the rates it was
-     * created with (rates are fixed per generation, so we never use today's pricing here).
+     * Cost of a finished generation. Uses the rates stored on the generation,
+     * never today's pricing. The sum is exact; it is only rounded to the
+     * nanodollar at the end, which is a no-op for the published rates.
      */
     public static function cost(array $usage, array $rates): int
     {
@@ -67,12 +66,13 @@ class CostCalculator
 
         foreach (self::TOKEN_TYPES as $type) {
             $dollars = $dollars->plus(
-                BigDecimal::of($rates[$type])
-                    ->multipliedBy((int) ($usage[$type] ?? 0))
-                    ->dividedBy(1_000_000, 9, RoundingMode::Unnecessary)
+                BigDecimal::of((string) $rates[$type])->multipliedBy((int) ($usage[$type] ?? 0))
             );
         }
 
-        return Money::dollarsToNanos((string) $dollars);
+        // Rates are per million tokens; dividing by 10^6 is exact at six more decimals.
+        $dollars = $dollars->dividedBy(1_000_000, $dollars->getScale() + 6);
+
+        return Money::dollarsToNanos((string) $dollars->toScale(9, RoundingMode::HalfUp));
     }
 }

@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The same rules as Pixelforge's, so a bad request is caught here instead of failing later. */
+/** Mirrors Pixelforge's own validation, so bad input fails here and not in the queue. */
 class GenerationRequest extends FormRequest
 {
     public const SIZES = ['1024x1024', '1536x1024', '1024x1536'];
@@ -24,7 +24,7 @@ class GenerationRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        // Empty URL boxes in the form are not reference images.
+        // The form can submit empty URL boxes.
         $this->merge([
             'reference_images' => array_values(array_filter(
                 (array) $this->input('reference_images', []),

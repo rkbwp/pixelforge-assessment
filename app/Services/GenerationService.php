@@ -13,6 +13,7 @@ use App\Pixelforge\CostCalculator;
 use App\Pixelforge\PixelforgeClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class GenerationService
@@ -23,11 +24,7 @@ class GenerationService
         private readonly Markup $markup,
     ) {}
 
-    /**
-     * What the user will pay, markup included, before they submit.
-     *
-     * @return array{estimate: int, max: int}
-     */
+    /** @return array{estimate: int, max: int} prices with the markup included */
     public function quote(string $prompt, string $size, string $quality, int $referenceImages): array
     {
         $cost = (new CostCalculator($this->client->pricing()))
@@ -40,9 +37,8 @@ class GenerationService
     }
 
     /**
-     * Saves the generation, holds its max price and queues the call to Pixelforge.
-     * The row exists (committed) before Pixelforge hears about it, so any webhook
-     * always finds it.
+     * The job is dispatched after commit, so the row exists before Pixelforge
+     * can send a webhook about it.
      */
     public function create(User $user, array $input): Generation
     {
@@ -75,7 +71,6 @@ class GenerationService
         });
     }
 
-    /** The local row for a generation object from Pixelforge (a webhook or an API response). */
     public function findForProviderObject(array $object): ?Generation
     {
         $providerId = $object['id'] ?? null;
@@ -92,17 +87,22 @@ class GenerationService
     }
 
     /**
-     * Moves our record to the state Pixelforge reports. Safe to call any number of
-     * times, in any order: a status only moves forward, final statuses never change,
-     * and the money is settled in the same transaction as the move to a final status.
+     * Safe to call repeatedly and in any order: the status only moves forward,
+     * and the money is settled in the same transaction as the final status.
      */
     public function applyProviderState(Generation $generation, array $object): Generation
     {
         return DB::transaction(function () use ($generation, $object) {
             $generation = Generation::query()->lockForUpdate()->findOrFail($generation->id);
-            $next = GenerationStatus::from($object['status']);
+            $next = GenerationStatus::tryFrom($object['status'] ?? '');
 
-            $generation->provider_id ??= $object['id'];
+            if ($next === null) {
+                Log::warning('Unknown Pixelforge status ignored', ['generation' => $generation->uuid, 'status' => $object['status'] ?? null]);
+
+                return $generation;
+            }
+
+            $generation->provider_id ??= $object['id'] ?? null;
             $generation->last_synced_at = now();
 
             if ($generation->status->canMoveTo($next)) {
@@ -120,7 +120,7 @@ class GenerationService
                     default => null,
                 };
             } elseif ($generation->status === GenerationStatus::Succeeded && $next === GenerationStatus::Succeeded) {
-                // Same final status again: only the signed image URL may be newer.
+                // A repeat of the success event may carry a fresher signed URL.
                 $this->fillImage($generation, $object);
             }
 
@@ -130,14 +130,14 @@ class GenerationService
         });
     }
 
-    /** Pixelforge never accepted it (rejected, or still busy after our retries). Free. */
+    /** Pixelforge never accepted it, so nothing is charged. */
     public function failBeforeAcceptance(Generation $generation, string $code, ?string $message): void
     {
         DB::transaction(function () use ($generation, $code, $message) {
             $generation = Generation::query()->lockForUpdate()->findOrFail($generation->id);
 
             if ($generation->status !== GenerationStatus::Pending) {
-                return; // a webhook or a retry got it accepted meanwhile
+                return;
             }
 
             $generation->status = GenerationStatus::Failed;
@@ -150,7 +150,15 @@ class GenerationService
     private function recordSuccess(Generation $generation, array $object): void
     {
         $cost = CostCalculator::cost($object['usage'], $object['rates']);
+
         $price = $this->markup->apply($cost);
+
+        // The UI promises the price never exceeds the held max. If Pixelforge uses
+        // more tokens than its documented ranges, we absorb the difference.
+        if ($price > $generation->max_price_nanos) {
+            Log::warning('Pixelforge cost exceeded the held maximum', ['generation' => $generation->uuid, 'cost_nanos' => $cost]);
+            $price = $generation->max_price_nanos;
+        }
 
         $generation->fill([
             'usage' => $object['usage'],

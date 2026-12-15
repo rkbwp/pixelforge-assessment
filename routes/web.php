@@ -10,14 +10,14 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/generations');
 Route::redirect('/dashboard', '/generations')->name('dashboard');
 
-// Pixelforge has no CSRF token, so this route is excluded from CSRF checks in bootstrap/app.php.
-// It is protected by the signature check instead.
+// Excluded from CSRF in bootstrap/app.php; authenticated by its signature.
 Route::post('/webhooks/pixelforge', PixelforgeWebhookController::class)->name('webhooks.pixelforge');
 
 Route::middleware('auth')->group(function () {
     Route::get('/generations', [GenerationController::class, 'index'])->name('generations.index');
     Route::post('/generations', [GenerationController::class, 'store'])->middleware('throttle:20,1')->name('generations.store');
-    Route::get('/generations/estimate', [GenerationController::class, 'estimate'])->name('generations.estimate');
+    // POST because the prompt can be 4,000 characters, too long for a query string behind nginx.
+    Route::post('/generations/estimate', [GenerationController::class, 'estimate'])->middleware('throttle:120,1')->name('generations.estimate');
 
     Route::post('/credits', [CreditController::class, 'store'])->name('credits.store');
 

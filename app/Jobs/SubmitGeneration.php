@@ -13,20 +13,18 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Sends one generation to Pixelforge. Retries limits and overloads with backoff,
- * always with the same Idempotency-Key, so a retry can never create a second
- * generation or a second charge.
+ * Every attempt sends the same Idempotency-Key, so retries can't create a
+ * second generation.
  */
 class SubmitGeneration implements ShouldQueue
 {
     use Queueable;
 
-    /** Give up on a generation Pixelforge still hasn't accepted after this long. */
     public const GIVE_UP_AFTER_MINUTES = 10;
 
     public function __construct(public Generation $generation) {}
 
-    /** Time-based limit instead of a fixed number of tries: waiting for a free slot can take a while. */
+    /** A time limit rather than a try count: waiting for a free slot can take many tries. */
     public function retryUntil(): DateTimeInterface
     {
         return $this->generation->created_at->copy()->addMinutes(self::GIVE_UP_AFTER_MINUTES);
@@ -37,7 +35,7 @@ class SubmitGeneration implements ShouldQueue
         $generation = $this->generation->fresh();
 
         if ($generation->status !== GenerationStatus::Pending) {
-            return; // already accepted (a webhook can beat us here) or already failed
+            return;
         }
 
         try {
@@ -60,7 +58,7 @@ class SubmitGeneration implements ShouldQueue
         $service->applyProviderState($generation, $object);
     }
 
-    /** A crash we didn't expect, after the last retry: don't leave the credits held. */
+    /** Unexpected exception after the last attempt: release the held credits. */
     public function failed(?Throwable $e): void
     {
         app(GenerationService::class)->failBeforeAcceptance(
@@ -68,7 +66,7 @@ class SubmitGeneration implements ShouldQueue
         );
     }
 
-    /** Respect Retry-After, and back off further on each attempt: 2, 4, 8 ... up to 60 seconds. */
+    /** Retry-After, or 2, 4, 8 ... 60 seconds, whichever is longer. */
     private function backoffSeconds(PixelforgeException $e): int
     {
         $exponential = min(60, 2 ** $this->attempts());

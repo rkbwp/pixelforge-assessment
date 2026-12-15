@@ -40,7 +40,6 @@ class GenerationResource extends JsonResource
         return ['label' => Money::format($nanos), 'exact' => Money::nanosToDollars($nanos)];
     }
 
-    /** Plain words for what went wrong. Every failure is free, so say so. */
     private function friendlyError(): string
     {
         return match ($this->error_code) {
@@ -48,6 +47,7 @@ class GenerationResource extends JsonResource
             'internal_error' => 'Pixelforge had a problem on its side. You weren\'t charged, and trying again usually works.',
             'content_policy_violation' => 'Pixelforge rejected this prompt under its content policy. You weren\'t charged.',
             'daily_limit_exceeded' => 'Today\'s image limit with Pixelforge is used up. You weren\'t charged. It resets at midnight UTC.',
+            'submission_lost' => 'The request didn\'t reach Pixelforge. You weren\'t charged, so please try again.',
             'rate_limit_exceeded', 'concurrency_limit_exceeded', 'overloaded', 'connection_failed' => 'Pixelforge stayed too busy to take this request. You weren\'t charged, so please try again.',
             'validation_failed' => 'Pixelforge rejected the request: '.$this->error_message.' You weren\'t charged.',
             default => 'Something went wrong and the image wasn\'t made. You weren\'t charged.',
