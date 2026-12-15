@@ -71,6 +71,6 @@ class GenerationController
             ]);
         }
 
-        return back()->with('status', 'Image requested. It will appear below when it\'s ready.');
+        return back()->with('status', 'Image requested. You can follow it under Latest.');
     }
 }
