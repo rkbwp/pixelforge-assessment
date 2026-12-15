@@ -35,7 +35,7 @@ and see every generation's live status, estimated cost and actual cost.
 composer install
 npm install && npm run build
 cp .env.example .env && php artisan key:generate
-touch database/database.sqlite && php artisan migrate
+touch database/database.sqlite && php artisan migrate --seed   # demo@example.com / password, $10 credit
 php artisan serve
 php artisan queue:work      # sends generations to Pixelforge
 php artisan schedule:work   # polls generations whose webhooks are late
@@ -51,6 +51,31 @@ Set in `.env`:
 
 Set the key's webhook URL in the Pixelforge dashboard to `https://<your host>/webhooks/pixelforge`
 (use a tunnel such as Expose or ngrok locally).
+
+## Deploy (Laravel Forge)
+
+1. Create a site from this repo. Deploy script: `composer install --no-dev`, `npm ci && npm run build`,
+   `php artisan migrate --force`, `php artisan config:cache`.
+2. Set the `.env` variables above, with a separate Pixelforge API key for production.
+3. Add a queue worker (`database` connection) and turn on the scheduler.
+4. In the Pixelforge dashboard, set the production key's webhook URL to
+   `https://<your domain>/webhooks/pixelforge` and press "Send test event" to check it.
+
+## Decisions and trade-offs
+
+- **Hold the maximum, charge the actual.** The estimate can't be exact because reasoning tokens
+  vary, so a generation holds its worst-case price and settles to the real one. The charge
+  is also capped at that maximum, so the user never pays more than the price they saw.
+- **Nanodollars, rounded once.** Provider cost is summed exactly and rounded once to 9 decimals;
+  the markup is rounded up to the nanodollar. Display rounds to cents, storage never does.
+- **Retries by time, not count.** Waiting for one of the 3 concurrent slots can take many short
+  tries, so submissions retry for up to 10 minutes with backoff (never faster than `Retry-After`),
+  then fail and return the held credit.
+- **Webhooks handled inline.** Applying an event is a few writes in one transaction, well inside
+  Pixelforge's 10-second limit, so it isn't queued. The event id is recorded in the same
+  transaction, so a failed apply isn't marked as done.
+- **Images aren't stored.** Pixelforge links expire after 24 hours; the history says so instead of
+  showing a broken image. Copying images to our own storage would be the next step.
 
 ## Tests
 

@@ -2,24 +2,21 @@
 
 namespace Database\Seeders;
 
+use App\Billing\CreditLedger;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Support\Money;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
-    public function run(): void
+    /** A demo account with some credit, so you can generate right away. */
+    public function run(CreditLedger $ledger): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $user = User::factory()->create([
+            'name' => 'Demo User',
+            'email' => 'demo@example.com',
         ]);
+
+        $ledger->purchase($user, Money::dollarsToNanos('10'));
     }
 }
